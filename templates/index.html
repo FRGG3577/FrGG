@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+    <button id="theme-toggle" onclick="toggleTheme()">🌙</button>
+
     <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
 
     <!-- 1. Главная -->
@@ -37,16 +39,17 @@
         <div class="card"><button class="hug-btn" id="hug-button" onclick="sendHug()">💖 Отправить сигнал</button></div>
     </div>
 
-    <!-- 2. Дела (События + Записки) -->
+    <!-- 2. Дела (События + Записки + Хотелки) -->
     <div id="page-todo" class="page">
         <div class="card">
             <h1>Наши дела ✨</h1>
             <div class="tabs">
-                <button class="tab-btn active" onclick="switchTab('wishlist', this)">События</button>
-                <button class="tab-btn" onclick="switchTab('events', this)">Записки</button>
+                <button class="tab-btn active" onclick="switchTab('events', this)">События</button>
+                <button class="tab-btn" onclick="switchTab('notes', this)">Записки</button>
+                <button class="tab-btn" onclick="switchTab('wishes', this)">Хотелки</button>
             </div>
             <!-- События -->
-            <div id="tab-content-wishlist" class="tab-content active">
+            <div id="tab-content-events" class="tab-content active">
                 <div class="input-group" style="flex-direction: column;">
                     <input type="text" id="event-input" placeholder="Событие">
                     <input type="date" id="date-input" style="margin-top: 10px;">
@@ -55,10 +58,18 @@
                 <ul id="events-list" class="list-container"></ul>
             </div>
             <!-- Записки -->
-            <div id="tab-content-events" class="tab-content">
+            <div id="tab-content-notes" class="tab-content">
                 <div class="input-group"><textarea id="note-input" placeholder="Напиши милое..." rows="2"></textarea></div>
                 <button class="hug-btn" onclick="addNote()" style="margin-top:10px; font-size: 14px; padding: 10px;">Отправить</button>
                 <div id="notes-list" class="list-container" style="margin-top: 15px;"></div>
+            </div>
+            <!-- Хотелки -->
+            <div id="tab-content-wishes" class="tab-content">
+                <div class="input-group">
+                    <input type="text" id="wish-input" placeholder="Что хочешь?">
+                    <button onclick="addWishItem()">+</button>
+                </div>
+                <div id="wishes-list" class="list-container" style="margin-top: 15px;"></div>
             </div>
         </div>
     </div>
@@ -71,13 +82,11 @@
                 <button class="tab-btn active" onclick="switchGameTab('tictactoe', this)">Крестики</button>
                 <button class="tab-btn" onclick="switchGameTab('snake', this)">Змейка</button>
             </div>
-            
             <div id="game-tictactoe" class="game-content active">
                 <p class="status-text" id="game-status">Загрузка...</p>
                 <div class="game-board" id="game-board"></div>
                 <button class="hug-btn" onclick="resetGame()" style="margin-top: 20px; background: linear-gradient(135deg, #a18cd1, #fbc2eb);">🔄 Заново</button>
             </div>
-            
             <div id="game-snake" class="game-content">
                 <div class="score-board"><div>Твой рекорд: <span id="my-score-snake">0</span></div><div>Рекорд партнёра: <span id="partner-score-snake">0</span></div></div>
                 <canvas id="snake-canvas" width="300" height="300"></canvas>
@@ -91,15 +100,19 @@
         </div>
     </div>
 
-    <!-- 4. Хотелки -->
-    <div id="page-wishes" class="page">
-        <div class="card">
-            <h1>Наши хотелки 🎁</h1>
-            <div class="input-group">
-                <input type="text" id="wish-input" placeholder="Что хочешь?">
-                <button onclick="addWishItem()">+</button>
+    <!-- 4. Питомец -->
+    <div id="page-pet" class="page">
+        <div class="card" style="text-align: center;">
+            <h1>Наш Питомец 🐾</h1>
+            <div class="pet-container"><div class="pet-emoji" id="pet-avatar">🐱</div></div>
+            <div class="stats-container">
+                <div class="stat-row"><span>Сытость</span><div class="progress-bar"><div class="progress-fill hunger" id="hunger-bar"></div></div><span id="hunger-val">100</span></div>
+                <div class="stat-row"><span>Счастье</span><div class="progress-bar"><div class="progress-fill happiness" id="happiness-bar"></div></div><span id="happiness-val">100</span></div>
             </div>
-            <div id="wishes-list" class="list-container" style="margin-top: 15px;"></div>
+            <div class="pet-actions">
+                <button class="action-btn feed-btn" onclick="feedPet()">🍎 Покормить</button>
+                <button class="action-btn play-btn" onclick="playPet()">🎾 Поиграть</button>
+            </div>
         </div>
     </div>
 
@@ -113,14 +126,15 @@
         </div>
     </div>
 
-    <!-- Меню (5 вкладок) -->
+    <!-- Меню -->
     <nav class="bottom-nav">
         <div class="nav-item active" onclick="switchPage('home', this)"><span class="nav-icon">🏠</span><span class="nav-text">Главная</span></div>
         <div class="nav-item" onclick="switchPage('todo', this)"><span class="nav-icon">✨</span><span class="nav-text">Дела</span></div>
         <div class="nav-item" onclick="switchPage('games', this)"><span class="nav-icon">🎮</span><span class="nav-text">Игры</span></div>
-        <div class="nav-item" onclick="switchPage('wishes', this)"><span class="nav-icon">🎁</span><span class="nav-text">Хотелки</span></div>
+        <div class="nav-item" onclick="switchPage('pet', this)"><span class="nav-icon">🐾</span><span class="nav-text">Питомец</span></div>
         <div class="nav-item" onclick="switchPage('photos', this)"><span class="nav-icon">📸</span><span class="nav-text">Фото</span></div>
     </nav>
+    
     <div id="toast">Сообщение отправлено!</div>
     <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>

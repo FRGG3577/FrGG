@@ -3,9 +3,23 @@ document.addEventListener('DOMContentLoaded', () => {
     tg.ready(); tg.expand();
 
     let currentUserId = null;
-    let gameInterval = null;
 
-    // 1. АВТОРИЗАЦИЯ
+    // ТЕМА
+    const themeToggleBtn = document.getElementById('theme-toggle');
+    if (localStorage.getItem('theme') === 'dark') {
+        document.body.classList.add('dark-theme');
+        themeToggleBtn.textContent = '☀️';
+    }
+    window.toggleTheme = function() {
+        document.body.classList.toggle('dark-theme');
+        if (document.body.classList.contains('dark-theme')) {
+            localStorage.setItem('theme', 'dark'); themeToggleBtn.textContent = '☀️';
+        } else {
+            localStorage.setItem('theme', 'light'); themeToggleBtn.textContent = '🌙';
+        }
+    }
+
+    // АВТОРИЗАЦИЯ
     fetch('/api/check_user', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ initData: tg.initData })
@@ -17,9 +31,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // 2. ДНИ И НАСТРОЕНИЯ
+    // ГЛАВНАЯ
     fetch('/api/days').then(res => res.json()).then(data => document.getElementById('days-count').textContent = data.days);
-    
     window.loadMoods = function() {
         fetch('/api/get_moods').then(res => res.json()).then(moods => {
             const ids = Object.keys(moods);
@@ -30,12 +43,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     loadMoods();
-
     window.setMood = function(emoji) {
         document.querySelector('#my-mood .mood-emoji').textContent = emoji;
         fetch('/api/mood', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, mood: emoji }) }).then(() => loadMoods());
     }
-
     window.sendHug = function() {
         const btn = document.getElementById('hug-button');
         btn.disabled = true; btn.textContent = 'Отправлено! 💌';
@@ -46,22 +57,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 3. НАВИГАЦИЯ
+    // НАВИГАЦИЯ
     window.switchPage = function(pageName, element) {
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         document.getElementById(`page-${pageName}`).classList.add('active');
         document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
         element.classList.add('active');
 
-        if (window.gameInterval) { clearInterval(window.gameInterval); window.gameInterval = null; }
-        
-        if (pageName === 'todo') loadEvents(); // По умолчанию показываем события
-        if (pageName === 'games') { 
-            loadGameState(); 
-            loadSnakeRecords(); 
-            drawSnakeBoard();
-        }
-        if (pageName === 'wishes') loadWishes();
+        if (pageName === 'todo') loadEvents();
+        if (pageName === 'games') { loadGameState(); loadSnakeRecords(); drawSnakeBoard(); }
+        if (pageName === 'pet') { loadPet(); window.petInterval = setInterval(loadPet, 30000); }
+        else { if(window.petInterval) clearInterval(window.petInterval); }
         if (pageName === 'photos') loadPhotos();
     }
 
@@ -70,9 +76,9 @@ document.addEventListener('DOMContentLoaded', () => {
         element.classList.add('active');
         document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
         document.getElementById(`tab-content-${tabName}`).classList.add('active');
-        
-        if (tabName === 'wishlist') loadEvents(); // Вкладка "События"
-        if (tabName === 'events') loadNotes();   // Вкладка "Записки"
+        if (tabName === 'events') loadEvents();
+        if (tabName === 'notes') loadNotes();
+        if (tabName === 'wishes') loadWishes();
     }
 
     window.switchGameTab = function(gameName, element) {
@@ -80,32 +86,23 @@ document.addEventListener('DOMContentLoaded', () => {
         element.classList.add('active');
         document.querySelectorAll('.game-content').forEach(content => content.classList.remove('active'));
         document.getElementById(`game-${gameName}`).classList.add('active');
-        
         if (gameName === 'snake') { loadSnakeRecords(); drawSnakeBoard(); }
     }
 
-    // 4. СОБЫТИЯ (ИСПРАВЛЕНА ДАТА)
+    // ФУНКЦИИ
     window.loadEvents = function() {
         fetch('/api/events').then(res => res.json()).then(events => {
             const list = document.getElementById('events-list'); list.innerHTML = '';
             const today = new Date(); today.setHours(0,0,0,0);
             if (events.length === 0) { list.innerHTML = '<p class="status-text">Пока нет событий.</p>'; return; }
-            
             events.forEach(event => {
-                const eventDate = new Date(event.date); 
-                const timeDiff = eventDate.getTime() - today.getTime(); 
-                const daysLeft = Math.ceil(timeDiff / (1000 * 3600 * 24));
-                
+                const eventDate = new Date(event.date); const timeDiff = eventDate.getTime() - today.getTime(); const daysLeft = Math.ceil(timeDiff / (1000 * 3600 * 24));
                 let daysText = ''; let colorClass = 'color: #666;';
                 if (daysLeft === 0) { daysText = 'Сегодня! 🎉'; colorClass = 'color: #ff477e; font-weight: bold;'; }
                 else if (daysLeft === 1) { daysText = 'Завтра 🔥'; colorClass = 'color: #ff477e; font-weight: bold;'; }
                 else if (daysLeft > 0) { daysText = `Через ${daysLeft} дн.`; if (daysLeft <= 3) colorClass = 'color: #ff7f00;'; }
                 else { daysText = 'Прошло'; colorClass = 'color: #999; text-decoration: line-through;'; }
-                
-                // Правильная обработка даты "YYYY-MM-DD"
-                const dateParts = event.date.split('-'); 
-                const formatDate = `${dateParts[2]}.${dateParts[1]}`; // ДД.ММ
-
+                const dateParts = event.date.split('-'); const formatDate = `${dateParts[2]}.${dateParts[1]}`;
                 list.innerHTML += `<li style="border-left-color: ${daysLeft <= 3 && daysLeft >= 0 ? '#ff477e' : '#a18cd1'};"><div><div style="font-weight: bold; margin-bottom: 4px;">${event.text}</div><div style="font-size: 12px; color: #888;">${formatDate} — <span style="${colorClass}">${daysText}</span></div></div><button class="delete-btn" onclick="deleteEvent('${event.id}')">×</button></li>`;
             });
         });
@@ -117,7 +114,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deleteEvent = function(id) { fetch(`/api/events?id=${id}`, { method: 'DELETE' }).then(() => loadEvents()); }
 
-    // 5. ЗАПИСКИ
     window.loadNotes = function() {
         fetch('/api/notes').then(res => res.json()).then(notes => {
             const list = document.getElementById('notes-list'); list.innerHTML = '';
@@ -133,22 +129,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deleteNote = function(id) { if(confirm("Удалить эту записку?")) { fetch(`/api/notes?id=${id}`, { method: 'DELETE' }).then(() => loadNotes()); } }
 
-    // 6. ХОТЕЛКИ (WISHES)
     window.loadWishes = function() {
         fetch('/api/wishes').then(res => res.json()).then(wishes => {
             const list = document.getElementById('wishes-list'); list.innerHTML = '';
-            if(wishes.length === 0) list.innerHTML = '<p class="status-text">Пока нет хотелок...</p>';
-            
-            // Разделяем на свои и партнера
+            if(wishes.length === 0) list.innerHTML = '<p class="status-text">Пока пусто...</p>';
             const myWishes = wishes.filter(w => w.user_id === currentUserId);
             const partnerWishes = wishes.filter(w => w.user_id !== currentUserId);
-
             if (myWishes.length > 0) {
-                list.innerHTML += `<h3 style="font-size: 16px; color: var(--accent-pink); margin-bottom: 5px;">Твои хотелки:</h3>`;
+                list.innerHTML += `<h3 style="font-size: 14px; color: var(--accent-pink); margin: 10px 0 5px;">Твои:</h3>`;
                 myWishes.forEach(w => { list.innerHTML += `<li><span>${w.text}</span><button class="delete-btn" onclick="deleteWish('${w.id}')">×</button></li>`; });
             }
             if (partnerWishes.length > 0) {
-                list.innerHTML += `<h3 style="font-size: 16px; color: var(--accent-lavender); margin-top: 15px; margin-bottom: 5px;">Хотелки партнёра:</h3>`;
+                list.innerHTML += `<h3 style="font-size: 14px; color: var(--accent-lavender); margin: 15px 0 5px;">Партнёра:</h3>`;
                 partnerWishes.forEach(w => { list.innerHTML += `<li style="border-left-color: var(--accent-lavender);"><span>${w.text}</span></li>`; });
             }
         });
@@ -159,36 +151,47 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deleteWish = function(id) { fetch(`/api/wishes?id=${id}`, { method: 'DELETE' }).then(() => loadWishes()); }
 
-    // 7. ФОТО
     window.loadPhotos = function() {
         fetch('/api/photos').then(res => res.json()).then(photos => {
             const gallery = document.getElementById('photos-gallery'); gallery.innerHTML = '';
             if(photos.length === 0) gallery.innerHTML = '<p class="status-text">Пока нет фото...</p>';
             photos.forEach(photo => {
-                gallery.innerHTML += `
-                    <div class="photo-item">
-                        <img src="${photo.image_data}" alt="Фото">
-                        ${photo.user_id === currentUserId ? `<button class="delete-btn" onclick="deletePhoto('${photo.id}')">×</button>` : ''}
-                    </div>`;
+                gallery.innerHTML += `<div class="photo-item"><img src="${photo.image_data}" alt="Фото">${photo.user_id === currentUserId ? `<button class="delete-btn" onclick="deletePhoto('${photo.id}')">×</button>` : ''}</div>`;
             });
         });
     }
     window.uploadPhoto = function(event) {
-        const file = event.target.files[0];
-        if (!file) return;
+        const file = event.target.files[0]; if (!file) return;
         const reader = new FileReader();
         reader.onload = function(e) {
-            const base64Image = e.target.result;
-            fetch('/api/photos', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ user_id: currentUserId, image_data: base64Image })
-            }).then(() => { loadPhotos(); showToast("Фото загружено!"); });
+            fetch('/api/photos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, image_data: e.target.result }) }).then(() => { loadPhotos(); showToast("Фото загружено!"); });
         };
         reader.readAsDataURL(file);
     }
     window.deletePhoto = function(id) { if(confirm("Удалить фото?")) { fetch(`/api/photos?id=${id}`, { method: 'DELETE' }).then(() => loadPhotos()); } }
 
-    // 8. КРЕСТИКИ
+    window.loadPet = function() {
+        fetch('/api/pet').then(res => res.json()).then(pet => {
+            if (!pet) return;
+            const avatar = document.getElementById('pet-avatar');
+            document.getElementById('hunger-bar').style.width = `${pet.hunger}%`;
+            document.getElementById('happiness-bar').style.width = `${pet.happiness}%`;
+            document.getElementById('hunger-val').textContent = pet.hunger;
+            document.getElementById('happiness-val').textContent = pet.happiness;
+            if (pet.hunger < 20 || pet.happiness < 20) { avatar.textContent = '😿'; avatar.style.animation = 'none'; }
+            else if (pet.hunger < 50 || pet.happiness < 50) { avatar.textContent = '😺'; avatar.style.animation = 'breathe 2s infinite ease-in-out alternate'; }
+            else { avatar.textContent = '😸'; avatar.style.animation = 'breathe 2s infinite ease-in-out alternate'; }
+        });
+    }
+    window.feedPet = function() {
+        const avatar = document.getElementById('pet-avatar'); const originalText = avatar.textContent; avatar.textContent = '😋';
+        fetch('/api/pet/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'feed' }) }).then(() => { loadPet(); showToast("Питомец накормлен! 🍎"); setTimeout(() => { if(avatar.textContent === '😋') avatar.textContent = originalText; }, 1000); });
+    }
+    window.playPet = function() {
+        const avatar = document.getElementById('pet-avatar'); const originalText = avatar.textContent; avatar.textContent = '😹';
+        fetch('/api/pet/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'play' }) }).then(() => { loadPet(); showToast("Питомец счастлив! 🎾"); if (typeof confetti === 'function') confetti({ particleCount: 30, spread: 50, origin: { y: 0.6 } }); setTimeout(() => { if(avatar.textContent === '😹') avatar.textContent = originalText; }, 1000); });
+    }
+
     window.loadGameState = function() {
         fetch('/api/game/state').then(res => res.json()).then(state => {
             const boardElement = document.getElementById('game-board'); const statusElement = document.getElementById('game-status');
@@ -208,7 +211,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.resetGame = function() { fetch('/api/game/reset', { method: 'POST' }).then(() => { loadGameState(); showToast("Игра начата!"); }); }
 
-    // 9. ЗМЕЙКА (Полный код из предыдущего шага)
     const canvas = document.getElementById('snake-canvas');
     let ctxSnake = canvas ? canvas.getContext('2d') : null;
     let snake = [], dir = {}, food = {}, scoreSnake = 0, snakeInterval = null;
@@ -216,8 +218,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.drawSnakeBoard = function() {
         if (!ctxSnake) return;
-        ctxSnake.fillStyle = "#fdfdfd"; ctxSnake.fillRect(0, 0, canvas.width, canvas.height);
-        ctxSnake.strokeStyle = "#f0f0f0";
+        ctxSnake.fillStyle = document.body.classList.contains('dark-theme') ? "#1a1a2e" : "#fdfdfd"; 
+        ctxSnake.fillRect(0, 0, canvas.width, canvas.height);
+        ctxSnake.strokeStyle = document.body.classList.contains('dark-theme') ? "#2a2a4e" : "#f0f0f0";
         for(let i=0; i<canvas.width; i+=box) {
             ctxSnake.beginPath(); ctxSnake.moveTo(i, 0); ctxSnake.lineTo(i, canvas.height); ctxSnake.stroke();
             ctxSnake.beginPath(); ctxSnake.moveTo(0, i); ctxSnake.lineTo(canvas.width, i); ctxSnake.stroke();

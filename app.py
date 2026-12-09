@@ -1,5 +1,4 @@
 import os
-import base64
 import random
 import requests
 from datetime import datetime
@@ -13,9 +12,9 @@ app = Flask(__name__)
 # --- НАСТРОЙКИ ---
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 DATABASE_URL = os.environ.get("DATABASE_URL")
-PARTNER_ID = "123456789"  # ЗАМЕНИ
-MY_ID = "987654321"       # ЗАМЕНИ
-START_DATE = datetime(2023, 12, 10) # ЗАМЕНИ
+PARTNER_ID = "5475803324"  # ЗАМЕНИ НА ID ПАРТНЁРА
+MY_ID = "5475803324"       # ЗАМЕНИ НА СВОЙ ID
+START_DATE = datetime(2023, 12, 10) # ЗАМЕНИ НА ВАШУ ДАТУ
 
 def get_db():
     return psycopg2.connect(DATABASE_URL, sslmode='require')
@@ -32,9 +31,12 @@ def init_db():
         );
         INSERT INTO game_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
         CREATE TABLE IF NOT EXISTS records_snake (user_id TEXT PRIMARY KEY, score INTEGER DEFAULT 0);
-        -- Новые таблицы
         CREATE TABLE IF NOT EXISTS wishes (id SERIAL PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS photos (id SERIAL PRIMARY KEY, user_id TEXT NOT NULL, image_data TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW());
+        CREATE TABLE IF NOT EXISTS pet_state (
+            id INTEGER PRIMARY KEY DEFAULT 1, hunger INTEGER DEFAULT 100, happiness INTEGER DEFAULT 100, last_update TIMESTAMP DEFAULT NOW()
+        );
+        INSERT INTO pet_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
     ''')
     conn.commit()
     cur.close()
@@ -68,7 +70,10 @@ def check_user():
 
 @app.route('/api/ping', methods=['POST'])
 def send_ping():
-    send_telegram_message(PARTNER_ID, "💖 <b>Твоя половинка думает о тебе!</b> 💖")
+    data = request.get_json()
+    user_id = str(data.get('user_id'))
+    target_id = PARTNER_ID if user_id == MY_ID else MY_ID
+    send_telegram_message(target_id, "💖 <b>Твоя половинка думает о тебе!</b> 💖\n\n<i>Крепко обнимаю...</i>")
     return jsonify({"status": "sent"})
 
 @app.route('/api/days', methods=['GET'])
@@ -84,7 +89,7 @@ def update_mood():
     cur.execute('INSERT INTO moods (user_id, mood) VALUES (%s, %s) ON CONFLICT (user_id) DO UPDATE SET mood = EXCLUDED.mood', (user_id, mood))
     conn.commit(); cur.close(); conn.close()
     target_id = PARTNER_ID if user_id == MY_ID else MY_ID
-    send_telegram_message(target_id, f"Твоя половинка сменила настроение на {mood} 😊")
+    send_telegram_message(target_id, f"Твоя половинка сейчас чувствует себя: <b>{mood}</b>")
     return jsonify({"status": "ok"})
 
 @app.route('/api/get_moods', methods=['GET'])
@@ -94,12 +99,10 @@ def get_moods():
     rows = cur.fetchall(); cur.close(); conn.close()
     return jsonify({row['user_id']: row['mood'] for row in rows})
 
-# --- СОБЫТИЯ ---
 @app.route('/api/events', methods=['GET', 'POST', 'DELETE'])
 def events():
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
     if request.method == 'GET':
-        # Приводим дату к строке прямо в SQL, чтобы JS не путался
         cur.execute("SELECT id, text, TO_CHAR(date, 'YYYY-MM-DD') as date FROM events ORDER BY date ASC")
         res = cur.fetchall()
     elif request.method == 'POST':
@@ -108,7 +111,6 @@ def events():
         cur.execute("DELETE FROM events WHERE id = %s", (request.args.get('id'),)); conn.commit(); res = {"status": "ok"}
     cur.close(); conn.close(); return jsonify(res)
 
-# --- ЗАПИСКИ ---
 @app.route('/api/notes', methods=['GET', 'POST', 'DELETE'])
 def notes():
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -120,7 +122,6 @@ def notes():
         cur.execute("DELETE FROM notes WHERE id = %s", (request.args.get('id'),)); conn.commit(); res = {"status": "ok"}
     cur.close(); conn.close(); return jsonify(res)
 
-# --- ХОТЕЛКИ (WISHES) ---
 @app.route('/api/wishes', methods=['GET', 'POST', 'DELETE'])
 def wishes():
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -134,12 +135,11 @@ def wishes():
         cur.execute("DELETE FROM wishes WHERE id = %s", (request.args.get('id'),)); conn.commit(); res = {"status": "ok"}
     cur.close(); conn.close(); return jsonify(res)
 
-# --- ФОТО ---
 @app.route('/api/photos', methods=['GET', 'POST', 'DELETE'])
 def photos():
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
     if request.method == 'GET':
-        cur.execute("SELECT id, user_id, image_data, created_at FROM photos ORDER BY id DESC"); res = cur.fetchall()
+        cur.execute("SELECT id, user_id, image_data FROM photos ORDER BY id DESC"); res = cur.fetchall()
     elif request.method == 'POST':
         data = request.get_json()
         cur.execute("INSERT INTO photos (user_id, image_data) VALUES (%s, %s)", (str(data.get('user_id')), data.get('image_data')))
@@ -148,8 +148,36 @@ def photos():
         cur.execute("DELETE FROM photos WHERE id = %s", (request.args.get('id'),)); conn.commit(); res = {"status": "ok"}
     cur.close(); conn.close(); return jsonify(res)
 
-# --- КРЕСТИКИ И ЗМЕЙКА ---
-# (Оставляем без изменений из предыдущего кода, только удаляем 2048)
+@app.route('/api/pet', methods=['GET'])
+def get_pet():
+    conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
+    cur.execute("SELECT * FROM pet_state WHERE id = 1")
+    pet = cur.fetchone()
+    if pet:
+        last_update = pet['last_update']
+        now = datetime.now(last_update.tzinfo) if last_update.tzinfo else datetime.now()
+        diff_minutes = int((now - last_update).total_seconds() / 60)
+        if diff_minutes > 0:
+            new_hunger = max(0, pet['hunger'] - diff_minutes)
+            new_happiness = max(0, pet['happiness'] - diff_minutes)
+            cur.execute('UPDATE pet_state SET hunger = %s, happiness = %s, last_update = NOW() WHERE id = 1', (new_hunger, new_happiness))
+            conn.commit()
+            pet['hunger'] = new_hunger; pet['happiness'] = new_happiness
+    cur.close(); conn.close()
+    return jsonify(pet)
+
+@app.route('/api/pet/action', methods=['POST'])
+def pet_action():
+    data = request.get_json(); action = data.get('action')
+    conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
+    cur.execute("SELECT * FROM pet_state WHERE id = 1"); pet = cur.fetchone()
+    if action == 'feed':
+        cur.execute("UPDATE pet_state SET hunger = %s, last_update = NOW() WHERE id = 1", (min(100, pet['hunger'] + 20),))
+    elif action == 'play':
+        cur.execute("UPDATE pet_state SET happiness = %s, last_update = NOW() WHERE id = 1", (min(100, pet['happiness'] + 20),))
+    conn.commit(); cur.close(); conn.close()
+    return jsonify({"status": "ok"})
+
 @app.route('/api/game/state', methods=['GET'])
 def get_game_state():
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
