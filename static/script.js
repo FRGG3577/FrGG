@@ -55,17 +55,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (window.gameInterval) { clearInterval(window.gameInterval); window.gameInterval = null; }
         
-        if (pageName === 'todo') loadWishlist(); 
-        if (pageName === 'notes') loadNotes();
+        if (pageName === 'todo') loadEvents(); // По умолчанию показываем события
         if (pageName === 'games') { 
             loadGameState(); 
-            load2048Records(); 
             loadSnakeRecords(); 
-            // Отрисовываем пустые сетки при входе
-            render2048(); 
             drawSnakeBoard();
         }
-        if (pageName === 'random') updateWheel();
+        if (pageName === 'wishes') loadWishes();
+        if (pageName === 'photos') loadPhotos();
     }
 
     window.switchTab = function(tabName, element) {
@@ -73,8 +70,9 @@ document.addEventListener('DOMContentLoaded', () => {
         element.classList.add('active');
         document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
         document.getElementById(`tab-content-${tabName}`).classList.add('active');
-        if (tabName === 'wishlist') loadWishlist();
-        if (tabName === 'events') loadEvents();
+        
+        if (tabName === 'wishlist') loadEvents(); // Вкладка "События"
+        if (tabName === 'events') loadNotes();   // Вкладка "Записки"
     }
 
     window.switchGameTab = function(gameName, element) {
@@ -83,38 +81,31 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.game-content').forEach(content => content.classList.remove('active'));
         document.getElementById(`game-${gameName}`).classList.add('active');
         
-        if (gameName === 'game2048') { load2048Records(); render2048(); }
         if (gameName === 'snake') { loadSnakeRecords(); drawSnakeBoard(); }
     }
 
-    // 4. ПЛАНЫ (WISHLIST)
-    window.loadWishlist = function() {
-        fetch('/api/wishlist').then(res => res.json()).then(items => {
-            const list = document.getElementById('wish-list'); list.innerHTML = '';
-            if(items.length === 0) list.innerHTML = '<p class="status-text">Пока пусто...</p>';
-            items.forEach(item => { list.innerHTML += `<li><span>${item.text}</span><button class="delete-btn" onclick="deleteWish('${item.id}')">×</button></li>`; });
-        });
-    }
-    window.addWish = function() {
-        const input = document.getElementById('wish-input'); if (!input.value.trim()) return;
-        fetch('/api/wishlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: input.value }) }).then(() => { input.value = ''; loadWishlist(); showToast("Добавлено!"); });
-    }
-    window.deleteWish = function(id) { fetch(`/api/wishlist?id=${id}`, { method: 'DELETE' }).then(() => loadWishlist()); }
-
-    // 5. СОБЫТИЯ
+    // 4. СОБЫТИЯ (ИСПРАВЛЕНА ДАТА)
     window.loadEvents = function() {
         fetch('/api/events').then(res => res.json()).then(events => {
             const list = document.getElementById('events-list'); list.innerHTML = '';
             const today = new Date(); today.setHours(0,0,0,0);
             if (events.length === 0) { list.innerHTML = '<p class="status-text">Пока нет событий.</p>'; return; }
+            
             events.forEach(event => {
-                const eventDate = new Date(event.date); const timeDiff = eventDate.getTime() - today.getTime(); const daysLeft = Math.ceil(timeDiff / (1000 * 3600 * 24));
+                const eventDate = new Date(event.date); 
+                const timeDiff = eventDate.getTime() - today.getTime(); 
+                const daysLeft = Math.ceil(timeDiff / (1000 * 3600 * 24));
+                
                 let daysText = ''; let colorClass = 'color: #666;';
                 if (daysLeft === 0) { daysText = 'Сегодня! 🎉'; colorClass = 'color: #ff477e; font-weight: bold;'; }
                 else if (daysLeft === 1) { daysText = 'Завтра 🔥'; colorClass = 'color: #ff477e; font-weight: bold;'; }
                 else if (daysLeft > 0) { daysText = `Через ${daysLeft} дн.`; if (daysLeft <= 3) colorClass = 'color: #ff7f00;'; }
                 else { daysText = 'Прошло'; colorClass = 'color: #999; text-decoration: line-through;'; }
-                const dateParts = event.date.split('-'); const formatDate = `${dateParts[2]}.${dateParts[1]}`;
+                
+                // Правильная обработка даты "YYYY-MM-DD"
+                const dateParts = event.date.split('-'); 
+                const formatDate = `${dateParts[2]}.${dateParts[1]}`; // ДД.ММ
+
                 list.innerHTML += `<li style="border-left-color: ${daysLeft <= 3 && daysLeft >= 0 ? '#ff477e' : '#a18cd1'};"><div><div style="font-weight: bold; margin-bottom: 4px;">${event.text}</div><div style="font-size: 12px; color: #888;">${formatDate} — <span style="${colorClass}">${daysText}</span></div></div><button class="delete-btn" onclick="deleteEvent('${event.id}')">×</button></li>`;
             });
         });
@@ -126,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deleteEvent = function(id) { fetch(`/api/events?id=${id}`, { method: 'DELETE' }).then(() => loadEvents()); }
 
-    // 6. ЗАПИСКИ
+    // 5. ЗАПИСКИ
     window.loadNotes = function() {
         fetch('/api/notes').then(res => res.json()).then(notes => {
             const list = document.getElementById('notes-list'); list.innerHTML = '';
@@ -142,7 +133,62 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deleteNote = function(id) { if(confirm("Удалить эту записку?")) { fetch(`/api/notes?id=${id}`, { method: 'DELETE' }).then(() => loadNotes()); } }
 
-    // 7. КРЕСТИКИ-НОЛИКИ
+    // 6. ХОТЕЛКИ (WISHES)
+    window.loadWishes = function() {
+        fetch('/api/wishes').then(res => res.json()).then(wishes => {
+            const list = document.getElementById('wishes-list'); list.innerHTML = '';
+            if(wishes.length === 0) list.innerHTML = '<p class="status-text">Пока нет хотелок...</p>';
+            
+            // Разделяем на свои и партнера
+            const myWishes = wishes.filter(w => w.user_id === currentUserId);
+            const partnerWishes = wishes.filter(w => w.user_id !== currentUserId);
+
+            if (myWishes.length > 0) {
+                list.innerHTML += `<h3 style="font-size: 16px; color: var(--accent-pink); margin-bottom: 5px;">Твои хотелки:</h3>`;
+                myWishes.forEach(w => { list.innerHTML += `<li><span>${w.text}</span><button class="delete-btn" onclick="deleteWish('${w.id}')">×</button></li>`; });
+            }
+            if (partnerWishes.length > 0) {
+                list.innerHTML += `<h3 style="font-size: 16px; color: var(--accent-lavender); margin-top: 15px; margin-bottom: 5px;">Хотелки партнёра:</h3>`;
+                partnerWishes.forEach(w => { list.innerHTML += `<li style="border-left-color: var(--accent-lavender);"><span>${w.text}</span></li>`; });
+            }
+        });
+    }
+    window.addWishItem = function() {
+        const input = document.getElementById('wish-input'); if (!input.value.trim() || !currentUserId) return;
+        fetch('/api/wishes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, text: input.value }) }).then(() => { input.value = ''; loadWishes(); showToast("Добавлено!"); });
+    }
+    window.deleteWish = function(id) { fetch(`/api/wishes?id=${id}`, { method: 'DELETE' }).then(() => loadWishes()); }
+
+    // 7. ФОТО
+    window.loadPhotos = function() {
+        fetch('/api/photos').then(res => res.json()).then(photos => {
+            const gallery = document.getElementById('photos-gallery'); gallery.innerHTML = '';
+            if(photos.length === 0) gallery.innerHTML = '<p class="status-text">Пока нет фото...</p>';
+            photos.forEach(photo => {
+                gallery.innerHTML += `
+                    <div class="photo-item">
+                        <img src="${photo.image_data}" alt="Фото">
+                        ${photo.user_id === currentUserId ? `<button class="delete-btn" onclick="deletePhoto('${photo.id}')">×</button>` : ''}
+                    </div>`;
+            });
+        });
+    }
+    window.uploadPhoto = function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const base64Image = e.target.result;
+            fetch('/api/photos', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: currentUserId, image_data: base64Image })
+            }).then(() => { loadPhotos(); showToast("Фото загружено!"); });
+        };
+        reader.readAsDataURL(file);
+    }
+    window.deletePhoto = function(id) { if(confirm("Удалить фото?")) { fetch(`/api/photos?id=${id}`, { method: 'DELETE' }).then(() => loadPhotos()); } }
+
+    // 8. КРЕСТИКИ
     window.loadGameState = function() {
         fetch('/api/game/state').then(res => res.json()).then(state => {
             const boardElement = document.getElementById('game-board'); const statusElement = document.getElementById('game-status');
@@ -162,54 +208,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.resetGame = function() { fetch('/api/game/reset', { method: 'POST' }).then(() => { loadGameState(); showToast("Игра начата!"); }); }
 
-    // 8. ИГРА 2048
-    let board2048 = Array(16).fill(0); let score2048 = 0;
-    window.init2048 = function() { board2048 = Array(16).fill(0); score2048 = 0; document.getElementById('my-score').textContent = "0"; addRandomTile(); addRandomTile(); render2048(); }
-    function addRandomTile() { const empty = board2048.map((v, i) => v === 0 ? i : null).filter(v => v !== null); if (empty.length > 0) { const randomIndex = empty[Math.floor(Math.random() * empty.length)]; board2048[randomIndex] = Math.random() < 0.9 ? 2 : 4; } }
-    function render2048() { 
-        const grid = document.getElementById('grid-2048'); if(!grid) return; 
-        grid.innerHTML = ''; 
-        board2048.forEach(val => { 
-            const tile = document.createElement('div'); 
-            tile.className = `tile-2048 ${val !== 0 ? 'tile-' + val : ''}`; 
-            tile.textContent = val !== 0 ? val : ''; 
-            grid.appendChild(tile); 
-        }); 
-    }
-    window.saveScore2048 = function() { if (!currentUserId || score2048 === 0) return; fetch('/api/2048/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, score: score2048 }) }).then(() => { showToast("Рекорд сохранен!"); load2048Records(); }); }
-    window.load2048Records = function() { fetch('/api/2048/records').then(res => res.json()).then(records => { const myRec = records.find(r => r.user_id === currentUserId); const partnerRec = records.find(r => r.user_id !== currentUserId); if(document.getElementById('my-score')) document.getElementById('my-score').textContent = myRec ? myRec.score : 0; if(document.getElementById('partner-score')) document.getElementById('partner-score').textContent = partnerRec ? partnerRec.score : 0; }); }
-    
-    let touchStartX = 0, touchStartY = 0;
-    const grid2048 = document.getElementById('grid-2048');
-    if(grid2048) {
-        grid2048.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY; }, {passive: true});
-        grid2048.addEventListener('touchend', e => {
-            const diffX = e.changedTouches[0].clientX - touchStartX; const diffY = e.changedTouches[0].clientY - touchStartY;
-            if (Math.abs(diffX) > Math.abs(diffY)) { if (diffX > 30) move2048('right'); else if (diffX < -30) move2048('left'); }
-            else { if (diffY > 30) move2048('down'); else if (diffY < -30) move2048('up'); }
-        }, {passive: true});
-    }
-    
-    function move2048(direction) {
-        let moved = false;
-        if (direction === 'left' || direction === 'right') {
-            for (let r = 0; r < 4; r++) { let row = [board2048[r*4], board2048[r*4+1], board2048[r*4+2], board2048[r*4+3]]; if (direction === 'right') row.reverse(); let newRow = row.filter(v => v !== 0); for (let i = 0; i < newRow.length - 1; i++) { if (newRow[i] === newRow[i+1]) { newRow[i] *= 2; score2048 += newRow[i]; newRow[i+1] = 0; moved = true; } } newRow = newRow.filter(v => v !== 0); while (newRow.length < 4) newRow.push(0); if (direction === 'right') newRow.reverse(); for (let c = 0; c < 4; c++) board2048[r*4+c] = newRow[c]; }
-        } else if (direction === 'up' || direction === 'down') {
-             for (let c = 0; c < 4; c++) { let col = [board2048[c], board2048[c+4], board2048[c+8], board2048[c+12]]; if (direction === 'down') col.reverse(); let newCol = col.filter(v => v !== 0); for (let i = 0; i < newCol.length - 1; i++) { if (newCol[i] === newCol[i+1]) { newCol[i] *= 2; score2048 += newCol[i]; newCol[i+1] = 0; moved = true; } } newCol = newCol.filter(v => v !== 0); while (newCol.length < 4) newCol.push(0); if (direction === 'down') newCol.reverse(); for (let r = 0; r < 4; r++) board2048[r*4+c] = newCol[r]; }
-        }
-        if (moved) { addRandomTile(); render2048(); document.getElementById('my-score').textContent = score2048; }
-    }
-
-    // 9. ЗМЕЙКА
+    // 9. ЗМЕЙКА (Полный код из предыдущего шага)
     const canvas = document.getElementById('snake-canvas');
     let ctxSnake = canvas ? canvas.getContext('2d') : null;
     let snake = [], dir = {}, food = {}, scoreSnake = 0, snakeInterval = null;
     const box = 15;
 
-    function drawSnakeBoard() {
+    window.drawSnakeBoard = function() {
         if (!ctxSnake) return;
         ctxSnake.fillStyle = "#fdfdfd"; ctxSnake.fillRect(0, 0, canvas.width, canvas.height);
-        // Рисуем сетку для красоты
         ctxSnake.strokeStyle = "#f0f0f0";
         for(let i=0; i<canvas.width; i+=box) {
             ctxSnake.beginPath(); ctxSnake.moveTo(i, 0); ctxSnake.lineTo(i, canvas.height); ctxSnake.stroke();
@@ -225,46 +232,22 @@ document.addEventListener('DOMContentLoaded', () => {
         snakeInterval = setInterval(drawSnake, 150);
     }
 
-    function getRandomFood() {
-        return { x: Math.floor(Math.random() * 20) * box, y: Math.floor(Math.random() * 20) * box };
-    }
+    function getRandomFood() { return { x: Math.floor(Math.random() * 20) * box, y: Math.floor(Math.random() * 20) * box }; }
 
     function drawSnake() {
         if (!ctxSnake) return;
         drawSnakeBoard();
-        
-        // Рисуем еду (яблочко)
         ctxSnake.fillStyle = "#ff9a9e"; ctxSnake.beginPath(); ctxSnake.arc(food.x + box/2, food.y + box/2, box/2 - 1, 0, Math.PI*2); ctxSnake.fill();
 
-        // Двигаем змейку (если не стоим на месте)
         if (dir.x !== 0 || dir.y !== 0) {
             let headX = snake[0].x + dir.x; let headY = snake[0].y + dir.y;
             snake.unshift({x: headX, y: headY});
-
-            if (headX === food.x && headY === food.y) { 
-                scoreSnake++; 
-                document.getElementById('my-score-snake').textContent = scoreSnake;
-                food = getRandomFood(); 
-            } else { 
-                snake.pop(); 
-            }
-
-            // Проверка на столкновения
-            if (headX < 0 || headX >= canvas.width || headY < 0 || headY >= canvas.height || snake.slice(1).some(s => s.x === headX && s.y === headY)) {
-                clearInterval(snakeInterval); 
-                showToast("Игра окончена! Счет: " + scoreSnake);
-                return;
-            }
+            if (headX === food.x && headY === food.y) { scoreSnake++; document.getElementById('my-score-snake').textContent = scoreSnake; food = getRandomFood(); } else { snake.pop(); }
+            if (headX < 0 || headX >= canvas.width || headY < 0 || headY >= canvas.height || snake.slice(1).some(s => s.x === headX && s.y === headY)) { clearInterval(snakeInterval); showToast("Игра окончена! Счет: " + scoreSnake); return; }
         }
-
-        // Рисуем змейку
-        snake.forEach((s, i) => {
-            ctxSnake.fillStyle = i === 0 ? "#a18cd1" : "#d1d1ff"; // Голова темнее
-            ctxSnake.fillRect(s.x + 1, s.y + 1, box-2, box-2);
-        });
+        snake.forEach((s, i) => { ctxSnake.fillStyle = i === 0 ? "#a18cd1" : "#d1d1ff"; ctxSnake.fillRect(s.x + 1, s.y + 1, box-2, box-2); });
     }
 
-    // Управление змейкой
     window.changeDir = function(direction) {
         if (direction === 'up' && dir.y === 0) dir = {x: 0, y: -box};
         if (direction === 'down' && dir.y === 0) dir = {x: 0, y: box};
@@ -291,28 +274,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.saveScoreSnake = function() { if (!currentUserId || scoreSnake === 0) return; fetch('/api/snake/score', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, score: scoreSnake }) }).then(() => { showToast("Рекорд сохранен!"); loadSnakeRecords(); }); }
     window.loadSnakeRecords = function() { fetch('/api/snake/records').then(res => res.json()).then(records => { const myRec = records.find(r => r.user_id === currentUserId); const partnerRec = records.find(r => r.user_id !== currentUserId); if(document.getElementById('my-score-snake')) document.getElementById('my-score-snake').textContent = myRec ? myRec.score : 0; if(document.getElementById('partner-score-snake')) document.getElementById('partner-score-snake').textContent = partnerRec ? partnerRec.score : 0; }); }
-
-    // 10. КОЛЕСО И РАНДОМ
-    const wheelData = { food: ["Пицца 🍕", "Суши 🍣", "Бургеры 🍔", "Паста 🍝", "Шаурма 🌯", "Салат 🥗"], activity: ["Кино 🎬", "Прогулка 🚶", "Дома 🏠", "Кафе ☕", "Игры 🎮", "Спорт 🏃"], movie: ["Комедия 😂", "Ужасы 👻", "Фантастика 🚀", "Драма 🎭", "Мультфильм 🧸", "Боевик 💥"] };
-    const wheelColors = ["#ff9a9e", "#fecfef", "#a18cd1", "#fbc2eb", "#ffd1d1", "#d1d1ff"];
-    let currentAngle = 0, isSpinning = false, wheelCanvas, ctxWheel, currentWheelOptions = [];
-    
-    window.updateWheel = function() { const cat = document.getElementById('wheel-category').value; currentWheelOptions = wheelData[cat]; drawWheel(); }
-    window.drawWheel = function() {
-        wheelCanvas = document.getElementById('wheel'); if (!wheelCanvas) return; ctxWheel = wheelCanvas.getContext('2d');
-        const numOptions = currentWheelOptions.length; const arcSize = (2 * Math.PI) / numOptions; const centerX = wheelCanvas.width / 2; const centerY = wheelCanvas.height / 2; const radius = centerX;
-        ctxWheel.clearRect(0, 0, wheelCanvas.width, wheelCanvas.height);
-        for (let i = 0; i < numOptions; i++) { const startAngle = i * arcSize + currentAngle; const endAngle = (i + 1) * arcSize + currentAngle; ctxWheel.beginPath(); ctxWheel.moveTo(centerX, centerY); ctxWheel.arc(centerX, centerY, radius, startAngle, endAngle); ctxWheel.fillStyle = wheelColors[i % wheelColors.length]; ctxWheel.fill(); ctxWheel.strokeStyle = "white"; ctxWheel.lineWidth = 2; ctxWheel.stroke(); ctxWheel.save(); ctxWheel.translate(centerX, centerY); ctxWheel.rotate(startAngle + arcSize / 2); ctxWheel.textAlign = "right"; ctxWheel.fillStyle = "#333"; ctxWheel.font = "bold 14px -apple-system, sans-serif"; ctxWheel.fillText(currentWheelOptions[i], radius - 20, 5); ctxWheel.restore(); }
-        ctxWheel.beginPath(); ctxWheel.arc(centerX, centerY, 15, 0, 2 * Math.PI); ctxWheel.fillStyle = "white"; ctxWheel.fill();
-    }
-    window.spinWheel = function() {
-        if (isSpinning) return; isSpinning = true; const btn = document.getElementById('spin-btn'); btn.disabled = true; btn.textContent = 'Крутится...'; document.getElementById('wheel-result').textContent = '';
-        const spins = Math.floor(Math.random() * 3) + 3; const randomDegree = Math.random() * 360; const totalRotation = (spins * 360) + randomDegree;
-        wheelCanvas.style.transform = `rotate(${totalRotation}deg)`;
-        setTimeout(() => { isSpinning = false; btn.disabled = false; btn.textContent = 'Крутить ещё раз!'; const normalizedAngle = (totalRotation % 360); const winningIndex = Math.floor(((360 - normalizedAngle + 90) % 360) / (360 / currentWheelOptions.length)); document.getElementById('wheel-result').textContent = `Выпало: ${currentWheelOptions[winningIndex]}`; if (typeof confetti === 'function') confetti({ particleCount: 80, spread: 60, origin: { y: 0.7 }, colors: ['#ff9a9e', '#a18cd1'] }); currentAngle += totalRotation * (Math.PI / 180); }, 4000);
-    }
-    const ideasData = { date: ["Сходить в кино 🍿", "Погулять в парке 🌳", "Устроить пикник 🧺", "Посетить кафе ☕", "Пойти в музей 🖼️", "Покататься на велосипедах 🚲"], home: ["Посмотреть фильм 🎬", "Приготовить ужин 🍳", "Поиграть в настолки 🎲", "Сделать массаж 💆", "Устроить спа 🛁", "Потанцевать 💃"], gift: ["Цветы 💐", "Книга 📚", "Сладости 🍫", "Украшение 💍", "Свидание 🥂", "Сертификат 🎁"] };
-    window.generateIdea = function() { const cat = document.getElementById('idea-category').value; const list = ideasData[cat]; const box = document.getElementById('idea-box'); box.style.opacity = 0; setTimeout(() => { box.textContent = list[Math.floor(Math.random() * list.length)]; box.style.opacity = 1; if (typeof confetti === 'function') confetti({ particleCount: 30, spread: 40, origin: { y: 0.8 }, colors: ['#fbc2eb', '#a18cd1'] }); }, 300); }
 
     function showToast(text) { const toast = document.getElementById('toast'); toast.textContent = text; toast.style.bottom = '80px'; setTimeout(() => { toast.style.bottom = '-100px'; }, 3000); }
 });

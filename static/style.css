@@ -154,3 +154,42 @@ h1 { font-size: 24px; margin: 0 0 10px; font-weight: 700; background: linear-gra
 }
 /* Цвета плиток (оставляем как были) */
 .tile-2 { background: #eee4da; } .tile-4 { background: #ede0c8; } .tile-8 { background: #f2b179; color: white; } .tile-16 { background: #f59563; color: white; } .tile-32 { background: #f67c5f; color: white; } .tile-64 { background: #f65e3b; color: white; } .tile-128 { background: #edcf72; color: white; font-size: 18px; } .tile-256 { background: #edcc61; color: white; font-size: 18px; } .tile-512 { background: #edc850; color: white; font-size: 18px; } .tile-1024 { background: #edc53f; color: white; font-size: 14px; } .tile-2048 { background: #edc22e; color: white; font-size: 14px; }
+
+/* ... (Твой существующий CSS) ... */
+
+/* Галерея фото */
+.photo-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.photo-item {
+    position: relative;
+    aspect-ratio: 1/1;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
+.photo-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.photo-item .delete-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    background: rgba(255,255,255,0.8);
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ff6b6b;
+    font-size: 16px;
+}
