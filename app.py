@@ -33,11 +33,28 @@ def init_db():
         CREATE TABLE IF NOT EXISTS records_snake (user_id TEXT PRIMARY KEY, score INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS wishes (id SERIAL PRIMARY KEY, user_id TEXT NOT NULL, text TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS photos (id SERIAL PRIMARY KEY, user_id TEXT NOT NULL, image_data TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW());
+        
         CREATE TABLE IF NOT EXISTS pet_state (
-            id INTEGER PRIMARY KEY DEFAULT 1, hunger INTEGER DEFAULT 100, happiness INTEGER DEFAULT 100, last_update TIMESTAMP DEFAULT NOW()
+            id INTEGER PRIMARY KEY DEFAULT 1,
+            hunger INTEGER DEFAULT 100,
+            happiness INTEGER DEFAULT 100,
+            cleanliness INTEGER DEFAULT 100,
+            energy INTEGER DEFAULT 100,
+            pet_type TEXT DEFAULT '',
+            last_update TIMESTAMP DEFAULT NOW()
         );
         INSERT INTO pet_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
     ''')
+    
+    # На всякий случай добавляем колонки, если таблица уже была создана ранее
+    try:
+        cur.execute("ALTER TABLE pet_state ADD COLUMN IF NOT EXISTS cleanliness INTEGER DEFAULT 100;")
+        cur.execute("ALTER TABLE pet_state ADD COLUMN IF NOT EXISTS energy INTEGER DEFAULT 100;")
+        cur.execute("ALTER TABLE pet_state ADD COLUMN IF NOT EXISTS pet_type TEXT DEFAULT '';")
+    except Exception as e:
+        print(f"Колонки уже существуют или ошибка: {e}")
+        conn.rollback()
+
     conn.commit()
     cur.close()
     conn.close()
@@ -148,36 +165,71 @@ def photos():
         cur.execute("DELETE FROM photos WHERE id = %s", (request.args.get('id'),)); conn.commit(); res = {"status": "ok"}
     cur.close(); conn.close(); return jsonify(res)
 
-@app.route('/api/pet', methods=['GET'])
-def get_pet():
-    conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
+# --- ПИТОМЕЦ ---
+@app.route('/api/pet', methods=['GET', 'POST'])
+def pet_handler():
+    conn = get_db()
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    
+    if request.method == 'POST':
+        data = request.get_json()
+        pet_type = data.get('pet_type')
+        if pet_type in ['cat', 'dog', 'hamster', 'bunny']:
+            cur.execute("UPDATE pet_state SET pet_type = %s WHERE id = 1", (pet_type,))
+            conn.commit()
+        cur.close(); conn.close()
+        return jsonify({"status": "ok"})
+
     cur.execute("SELECT * FROM pet_state WHERE id = 1")
     pet = cur.fetchone()
-    if pet:
+    
+    if pet and pet['pet_type']:
         last_update = pet['last_update']
         now = datetime.now(last_update.tzinfo) if last_update.tzinfo else datetime.now()
         diff_minutes = int((now - last_update).total_seconds() / 60)
+        
         if diff_minutes > 0:
             new_hunger = max(0, pet['hunger'] - diff_minutes)
-            new_happiness = max(0, pet['happiness'] - diff_minutes)
-            cur.execute('UPDATE pet_state SET hunger = %s, happiness = %s, last_update = NOW() WHERE id = 1', (new_hunger, new_happiness))
+            new_clean = max(0, pet['cleanliness'] - (diff_minutes // 2))
+            new_energy = max(0, pet['energy'] - (diff_minutes // 2))
+            new_happiness = max(0, pet['happiness'] - (diff_minutes // 3))
+            
+            cur.execute('''
+                UPDATE pet_state 
+                SET hunger = %s, cleanliness = %s, energy = %s, happiness = %s, last_update = NOW() 
+                WHERE id = 1
+            ''', (new_hunger, new_clean, new_energy, new_happiness))
             conn.commit()
-            pet['hunger'] = new_hunger; pet['happiness'] = new_happiness
+            
+            pet['hunger'] = new_hunger
+            pet['cleanliness'] = new_clean
+            pet['energy'] = new_energy
+            pet['happiness'] = new_happiness
+
     cur.close(); conn.close()
     return jsonify(pet)
 
 @app.route('/api/pet/action', methods=['POST'])
 def pet_action():
-    data = request.get_json(); action = data.get('action')
+    data = request.get_json()
+    action = data.get('action')
+    
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)
     cur.execute("SELECT * FROM pet_state WHERE id = 1"); pet = cur.fetchone()
+    
     if action == 'feed':
-        cur.execute("UPDATE pet_state SET hunger = %s, last_update = NOW() WHERE id = 1", (min(100, pet['hunger'] + 20),))
+        cur.execute("UPDATE pet_state SET hunger = %s, last_update = NOW() WHERE id = 1", (min(100, pet['hunger'] + 25),))
+    elif action == 'wash':
+        cur.execute("UPDATE pet_state SET cleanliness = %s, last_update = NOW() WHERE id = 1", (min(100, pet['cleanliness'] + 30),))
+    elif action == 'sleep':
+        cur.execute("UPDATE pet_state SET energy = %s, last_update = NOW() WHERE id = 1", (min(100, pet['energy'] + 40),))
     elif action == 'play':
         cur.execute("UPDATE pet_state SET happiness = %s, last_update = NOW() WHERE id = 1", (min(100, pet['happiness'] + 20),))
+        
     conn.commit(); cur.close(); conn.close()
     return jsonify({"status": "ok"})
 
+# --- ИГРЫ ---
 @app.route('/api/game/state', methods=['GET'])
 def get_game_state():
     conn = get_db(); cur = conn.cursor(cursor_factory=RealDictCursor)

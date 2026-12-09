@@ -39,7 +39,7 @@
         <div class="card"><button class="hug-btn" id="hug-button" onclick="sendHug()">💖 Отправить сигнал</button></div>
     </div>
 
-    <!-- 2. Дела (События + Записки + Хотелки) -->
+    <!-- 2. Дела -->
     <div id="page-todo" class="page">
         <div class="card">
             <h1>Наши дела ✨</h1>
@@ -48,7 +48,6 @@
                 <button class="tab-btn" onclick="switchTab('notes', this)">Записки</button>
                 <button class="tab-btn" onclick="switchTab('wishes', this)">Хотелки</button>
             </div>
-            <!-- События -->
             <div id="tab-content-events" class="tab-content active">
                 <div class="input-group" style="flex-direction: column;">
                     <input type="text" id="event-input" placeholder="Событие">
@@ -57,13 +56,11 @@
                 </div>
                 <ul id="events-list" class="list-container"></ul>
             </div>
-            <!-- Записки -->
             <div id="tab-content-notes" class="tab-content">
                 <div class="input-group"><textarea id="note-input" placeholder="Напиши милое..." rows="2"></textarea></div>
                 <button class="hug-btn" onclick="addNote()" style="margin-top:10px; font-size: 14px; padding: 10px;">Отправить</button>
                 <div id="notes-list" class="list-container" style="margin-top: 15px;"></div>
             </div>
-            <!-- Хотелки -->
             <div id="tab-content-wishes" class="tab-content">
                 <div class="input-group">
                     <input type="text" id="wish-input" placeholder="Что хочешь?">
@@ -102,16 +99,33 @@
 
     <!-- 4. Питомец -->
     <div id="page-pet" class="page">
-        <div class="card" style="text-align: center;">
+        <!-- Экран выбора питомца -->
+        <div class="card" id="pet-setup" style="text-align: center; display: none;">
+            <h1>Выбери питомца 🐾</h1>
+            <p class="status-text">Кого заведем?</p>
+            <div class="pet-select-grid">
+                <div class="pet-choice" onclick="selectPet('cat')"><div class="pet-emoji">🐱</div><span>Котик</span></div>
+                <div class="pet-choice" onclick="selectPet('dog')"><div class="pet-emoji">🐶</div><span>Щенок</span></div>
+                <div class="pet-choice" onclick="selectPet('hamster')"><div class="pet-emoji">🐹</div><span>Хомяк</span></div>
+                <div class="pet-choice" onclick="selectPet('bunny')"><div class="pet-emoji">🐰</div><span>Зайчик</span></div>
+            </div>
+        </div>
+
+        <!-- Основной экран питомца -->
+        <div class="card" id="pet-main" style="text-align: center; display: none;">
             <h1>Наш Питомец 🐾</h1>
             <div class="pet-container"><div class="pet-emoji" id="pet-avatar">🐱</div></div>
             <div class="stats-container">
-                <div class="stat-row"><span>Сытость</span><div class="progress-bar"><div class="progress-fill hunger" id="hunger-bar"></div></div><span id="hunger-val">100</span></div>
-                <div class="stat-row"><span>Счастье</span><div class="progress-bar"><div class="progress-fill happiness" id="happiness-bar"></div></div><span id="happiness-val">100</span></div>
+                <div class="stat-row"><span>🍎 Сытость</span><div class="progress-bar"><div class="progress-fill hunger" id="hunger-bar"></div></div></div>
+                <div class="stat-row"><span>🧼 Чистота</span><div class="progress-bar"><div class="progress-fill clean" id="clean-bar"></div></div></div>
+                <div class="stat-row"><span>💤 Энергия</span><div class="progress-bar"><div class="progress-fill energy" id="energy-bar"></div></div></div>
+                <div class="stat-row"><span>💖 Счастье</span><div class="progress-bar"><div class="progress-fill happiness" id="happiness-bar"></div></div></div>
             </div>
-            <div class="pet-actions">
-                <button class="action-btn feed-btn" onclick="feedPet()">🍎 Покормить</button>
-                <button class="action-btn play-btn" onclick="playPet()">🎾 Поиграть</button>
+            <div class="pet-actions-grid">
+                <button class="action-btn feed-btn" onclick="petAction('feed')">🍎 Покормить</button>
+                <button class="action-btn wash-btn" onclick="petAction('wash')">🧼 Помыть</button>
+                <button class="action-btn sleep-btn" onclick="petAction('sleep')">💤 Спать</button>
+                <button class="action-btn play-btn" onclick="petAction('play')">🎾 Играть</button>
             </div>
         </div>
     </div>

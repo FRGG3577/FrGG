@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ГЛАВНАЯ
     fetch('/api/days').then(res => res.json()).then(data => document.getElementById('days-count').textContent = data.days);
+    
     window.loadMoods = function() {
         fetch('/api/get_moods').then(res => res.json()).then(moods => {
             const ids = Object.keys(moods);
@@ -43,10 +44,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     loadMoods();
+    
     window.setMood = function(emoji) {
         document.querySelector('#my-mood .mood-emoji').textContent = emoji;
         fetch('/api/mood', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: currentUserId, mood: emoji }) }).then(() => loadMoods());
     }
+    
     window.sendHug = function() {
         const btn = document.getElementById('hug-button');
         btn.disabled = true; btn.textContent = 'Отправлено! 💌';
@@ -89,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (gameName === 'snake') { loadSnakeRecords(); drawSnakeBoard(); }
     }
 
-    // ФУНКЦИИ
+    // ДЕЛА (СОБЫТИЯ, ЗАПИСКИ, ХОТЕЛКИ)
     window.loadEvents = function() {
         fetch('/api/events').then(res => res.json()).then(events => {
             const list = document.getElementById('events-list'); list.innerHTML = '';
@@ -151,6 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deleteWish = function(id) { fetch(`/api/wishes?id=${id}`, { method: 'DELETE' }).then(() => loadWishes()); }
 
+    // ФОТО
     window.loadPhotos = function() {
         fetch('/api/photos').then(res => res.json()).then(photos => {
             const gallery = document.getElementById('photos-gallery'); gallery.innerHTML = '';
@@ -170,28 +174,57 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.deletePhoto = function(id) { if(confirm("Удалить фото?")) { fetch(`/api/photos?id=${id}`, { method: 'DELETE' }).then(() => loadPhotos()); } }
 
+    // ПИТОМЕЦ
+    const petEmojis = { 'cat': '🐱', 'dog': '🐶', 'hamster': '🐹', 'bunny': '🐰' };
+    
     window.loadPet = function() {
         fetch('/api/pet').then(res => res.json()).then(pet => {
             if (!pet) return;
+            if (!pet.pet_type) {
+                document.getElementById('pet-setup').style.display = 'block';
+                document.getElementById('pet-main').style.display = 'none';
+                return;
+            }
+            document.getElementById('pet-setup').style.display = 'none';
+            document.getElementById('pet-main').style.display = 'block';
+            
             const avatar = document.getElementById('pet-avatar');
+            avatar.textContent = petEmojis[pet.pet_type] || '🐱';
             document.getElementById('hunger-bar').style.width = `${pet.hunger}%`;
+            document.getElementById('clean-bar').style.width = `${pet.cleanliness}%`;
+            document.getElementById('energy-bar').style.width = `${pet.energy}%`;
             document.getElementById('happiness-bar').style.width = `${pet.happiness}%`;
-            document.getElementById('hunger-val').textContent = pet.hunger;
-            document.getElementById('happiness-val').textContent = pet.happiness;
-            if (pet.hunger < 20 || pet.happiness < 20) { avatar.textContent = '😿'; avatar.style.animation = 'none'; }
-            else if (pet.hunger < 50 || pet.happiness < 50) { avatar.textContent = '😺'; avatar.style.animation = 'breathe 2s infinite ease-in-out alternate'; }
-            else { avatar.textContent = '😸'; avatar.style.animation = 'breathe 2s infinite ease-in-out alternate'; }
+
+            if (pet.hunger < 20 || pet.cleanliness < 20 || pet.energy < 20) {
+                avatar.style.animation = 'none'; avatar.style.filter = 'grayscale(50%)';
+            } else {
+                avatar.style.animation = 'breathe 2s infinite ease-in-out alternate'; avatar.style.filter = 'none';
+            }
         });
     }
-    window.feedPet = function() {
-        const avatar = document.getElementById('pet-avatar'); const originalText = avatar.textContent; avatar.textContent = '😋';
-        fetch('/api/pet/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'feed' }) }).then(() => { loadPet(); showToast("Питомец накормлен! 🍎"); setTimeout(() => { if(avatar.textContent === '😋') avatar.textContent = originalText; }, 1000); });
-    }
-    window.playPet = function() {
-        const avatar = document.getElementById('pet-avatar'); const originalText = avatar.textContent; avatar.textContent = '😹';
-        fetch('/api/pet/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'play' }) }).then(() => { loadPet(); showToast("Питомец счастлив! 🎾"); if (typeof confetti === 'function') confetti({ particleCount: 30, spread: 50, origin: { y: 0.6 } }); setTimeout(() => { if(avatar.textContent === '😹') avatar.textContent = originalText; }, 1000); });
+
+    window.selectPet = function(type) {
+        fetch('/api/pet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pet_type: type }) }).then(() => {
+            loadPet(); showToast("Питомец выбран! 🎉");
+            if (typeof confetti === 'function') confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+        });
     }
 
+    window.petAction = function(action) {
+        const avatar = document.getElementById('pet-avatar'); const originalText = avatar.textContent;
+        if (action === 'feed') avatar.textContent = '😋';
+        if (action === 'wash') avatar.textContent = '🛁';
+        if (action === 'sleep') avatar.textContent = '😴';
+        if (action === 'play') avatar.textContent = '😸';
+
+        fetch('/api/pet/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: action }) }).then(() => {
+            loadPet(); showToast("Действие выполнено!");
+            if (typeof confetti === 'function') confetti({ particleCount: 30, spread: 40, origin: { y: 0.6 } });
+            setTimeout(() => { if(avatar.textContent !== originalText) avatar.textContent = originalText; }, 1000);
+        });
+    }
+
+    // ИГРЫ
     window.loadGameState = function() {
         fetch('/api/game/state').then(res => res.json()).then(state => {
             const boardElement = document.getElementById('game-board'); const statusElement = document.getElementById('game-status');
@@ -202,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (state.winner === 'X') statusElement.innerHTML = '<span style="color:#ff477e; font-weight:bold; font-size:18px;">Победили Крестики! 🎉</span>';
             else if (state.winner === 'O') statusElement.innerHTML = '<span style="color:#a18cd1; font-weight:bold; font-size:18px;">Победили Нолики! 🎉</span>';
             else if (state.winner === 'Draw') statusElement.innerHTML = '<span style="color:#666; font-weight:bold; font-size:18px;">Ничья! 🤝</span>';
-            else { const mySymbol = (currentUserId === 'ТВОЙ_ID') ? 'X' : 'O'; if (state.turn === mySymbol) statusElement.innerHTML = '<span style="color:#333; font-weight:bold;">Твой ход</span>'; else statusElement.innerHTML = '<span style="color:#888;">Ход партнёра...</span>'; }
+            else { const mySymbol = (currentUserId === '5475803324') ? 'X' : 'O'; if (state.turn === mySymbol) statusElement.innerHTML = '<span style="color:#333; font-weight:bold;">Твой ход</span>'; else statusElement.innerHTML = '<span style="color:#888;">Ход партнёра...</span>'; }
         });
     }
     window.makeMove = function(index) {
