@@ -12,7 +12,7 @@ app = Flask(__name__)
 # --- НАСТРОЙКИ ---
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 DATABASE_URL = os.environ.get("DATABASE_URL")
-PARTNER_ID = "5475803324"  # ЗАМЕНИ НА ID ПАРТНЁРА
+PARTNER_ID = "957355564"  # ЗАМЕНИ НА ID ПАРТНЁРА
 MY_ID = "5475803324"       # ЗАМЕНИ НА СВОЙ ID
 START_DATE = datetime(2023, 12, 10) # ЗАМЕНИ НА ВАШУ ДАТУ
 
